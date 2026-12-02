@@ -137,13 +137,18 @@ class TranscriptTests(unittest.TestCase):
         own_rows = claude_rows(
             "/work/app", [{"user": "continue in the fork"}, {"say": "ok"}], session_id="fork"
         )
-        path = write_jsonl(self.home / "fork.jsonl", parent_rows + own_rows)
+        folder = self.home / "project"
+        write_jsonl(folder / "parent.jsonl", parent_rows)
+        path = write_jsonl(folder / "fork.jsonl", parent_rows + own_rows)
         session = transcripts.parse("claude", path)
         self.assertEqual([e.text for e in session.events], ["continue in the fork", "ok"])
         self.assertEqual(session.events[0].line, 7)
         self.assertEqual(session.line_count, 9)
-        only_foreign = write_jsonl(self.home / "other.jsonl", parent_rows)
-        self.assertEqual(len(transcripts.parse("claude", only_foreign).events), 7)
+
+    def test_copied_rows_are_kept_when_the_original_is_gone(self) -> None:
+        lost_rows = claude_rows("/work/app", TURNS, session_id="deleted")
+        path = write_jsonl(self.home / "project" / "resumed.jsonl", lost_rows)
+        self.assertEqual(len(transcripts.parse("claude", path).events), 7)
 
     def test_compact_summary_is_not_a_user_message(self) -> None:
         rows = claude_rows("/work/app", [{"user": "summary of earlier work"}, {"user": "real"}])

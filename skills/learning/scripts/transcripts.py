@@ -99,16 +99,20 @@ def peek_cwd(client: str, path: Path) -> str:
 def parse_claude(path: Path) -> Session:
     session = Session(client="claude", session_id=path.stem, path=path)
     names: dict[str, str] = {}
-    rows = list(read_jsonl(path))
-    # A forked or resumed session copies its parent's rows, which keep the
-    # parent's sessionId. Skip them when the file has rows of its own.
-    has_own = any(row and row.get("sessionId") == path.stem for _, row in rows)
-    for index, row in rows:
+    # A forked or resumed session copies earlier sessions' rows, which keep
+    # their original sessionId. Skip a copied row only while the file of its
+    # original session still exists, so history is read once and not lost.
+    originals: dict[str, bool] = {}
+    for index, row in read_jsonl(path):
         session.line_count = index + 1
         if not row or row.get("isSidechain") or row.get("isCompactSummary"):
             continue
-        if has_own and row.get("sessionId") not in (None, path.stem):
-            continue
+        origin = row.get("sessionId")
+        if origin and origin != path.stem:
+            if origin not in originals:
+                originals[origin] = (path.parent / f"{origin}.jsonl").is_file()
+            if originals[origin]:
+                continue
         if row.get("cwd") and not session.cwd:
             session.cwd = str(row["cwd"])
         kind = row.get("type")

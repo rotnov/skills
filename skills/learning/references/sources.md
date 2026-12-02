@@ -14,8 +14,10 @@ Lines of type `user` and `assistant` carry `cwd`, `gitBranch`, `timestamp`,
 `isSidechain`, and `message.content`: a string, or blocks of type `text`,
 `tool_use` (`id`, `name`, `input`), and `tool_result` (`tool_use_id`,
 `content`, `is_error`). Other line types are ignored. A forked or resumed
-session starts with rows copied from its parent, which keep the parent's
-`sessionId`; the helper skips them so one event is not counted twice.
+session contains rows copied from earlier sessions, which keep their original
+`sessionId`; the helper skips a copied row while the original session's file
+still exists, so one event is not counted twice and history whose original
+file was removed is still read.
 Subagent transcripts live in `<session id>/subagents/` and are not harvested
 separately in this version.
 
