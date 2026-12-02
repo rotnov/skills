@@ -12,8 +12,9 @@ LINK_RE = re.compile(r"\]\((references/[^)#]+)\)")
 FORBIDDEN_RE = re.compile(r"/Users/|/home/[a-z]|[A-Z]:\\Users\\|\.ievo/", re.I)
 REMOVED = ("learning start", "learning resume", "learning flush", "learning end",
            "recording.py", "prepare-end")
-COMMANDS = ("begin-run", "discover", "digest", "patterns", "record", "qualify",
-            "proposed", "set-status", "commit-cursor", "end-run", "status")
+COMMANDS = ("begin-run", "reconcile", "discover", "digest", "patterns", "record",
+            "qualify", "prepare-worktree", "commit-fix", "publish",
+            "discard-worktree", "set-status", "commit-cursor", "end-run", "status")
 
 
 class LearningSkillTests(unittest.TestCase):
@@ -66,6 +67,8 @@ class LearningSkillTests(unittest.TestCase):
             "Never merge",
             "cites no issue-tracker keys",
             "return findings as JSON",
+            "never run `git` or `gh` yourself",
+            "Always hand step 4 to subagents",
             "shell-quote every argument",
             "one at a time",
         ):
@@ -79,6 +82,9 @@ class LearningSkillTests(unittest.TestCase):
         self.assertIn("must not create a new chat for every run", text)
         self.assertNotIn("<allow-list>", text)
         self.assertIn("--add-dir", text)
+        self.assertNotIn("Bash(git", text)
+        self.assertNotIn("Bash(gh", text)
+        self.assertIn("claude setup-token", text)
 
     def test_readme_explains_both_levels(self) -> None:
         readme = " ".join((SKILL_DIR / "README.md").read_text(encoding="utf-8").split())

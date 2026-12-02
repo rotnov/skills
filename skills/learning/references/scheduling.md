@@ -28,21 +28,25 @@ With Claude Code, replacing `<helper>` with the absolute path of
 `scripts/harvest.py` and `<state>` with the journal folder:
 
 ```text
-claude -p "learning-harvest-run: Run the learning skill's harvest operation and report one line." --no-session-persistence --model sonnet --permission-mode acceptEdits --add-dir "<state>/worktrees" --allowedTools "Bash(uv run --no-project --python 3.12 <helper> *)" "Bash(git -C * fetch *)" "Bash(git -C * worktree *)" "Bash(git -C <state>/worktrees/* *)" "Bash(gh pr *)" Read Glob Grep Edit Write Agent
+claude -p "learning-harvest-run: Run the learning skill's harvest operation and report one line." --no-session-persistence --model sonnet --permission-mode acceptEdits --add-dir "<state>/worktrees" --allowedTools "Bash(uv run --no-project --python 3.12 <helper> *)" Read Glob Grep Edit Write Agent
 ```
 
 - The prompt comes directly after `-p`; the tool list is last because it
   takes any number of values.
 - `--no-session-persistence` is what keeps the run from appearing as a chat.
 - The allow-list is the whole permission of the unattended run: the helper
-  at its exact path, `git` fetch and worktree management, `git` inside the
-  harvest worktrees, pull-request commands, file tools, and subagents. Do not
-  widen it to general shell access. `--add-dir` limits accepted edits to the
-  harvest worktrees.
+  at its exact path, file tools, and subagents. The run has no general shell,
+  `git`, or `gh` access; the helper performs those operations itself with
+  fixed arguments. `--add-dir` limits accepted edits to the harvest
+  worktrees. Do not widen the list.
 - `--model sonnet` sets the mid tier for the run; the skill requests the
   strongest model explicitly for the propose step.
 - Run it from the user's home directory and use the absolute path of the
   agent executable; a scheduler runs with a minimal `PATH`.
+- An interactive sign-in expires. For a scheduled run, create a long-lived
+  token with `claude setup-token` and give it to the scheduler entry as the
+  `CLAUDE_CODE_OAUTH_TOKEN` environment variable, stored where only the user
+  can read it. Never write the token into the skill, the journal, or a log.
 
 For another client, use its headless mode with session saving turned off and
 an equivalent restriction. If it has none, tell the user and do not install a

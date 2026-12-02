@@ -13,6 +13,7 @@ from pathlib import Path
 import digest
 import journal
 import projects
+import publish
 import transcripts
 
 LOOKBACK_SECONDS = 14 * 86400
@@ -153,6 +154,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="harvest.py")
     parser.add_argument("--home", default=str(Path.home()))
     parser.add_argument("--state-dir", default=None)
+    parser.add_argument("--gh", default="gh", help=argparse.SUPPRESS)
     commands = parser.add_subparsers(dest="command", required=True)
 
     commands.add_parser("begin-run")
@@ -196,6 +198,16 @@ def build_parser() -> argparse.ArgumentParser:
     ended.add_argument("--summary", default="{}")
 
     commands.add_parser("status")
+    commands.add_parser("reconcile")
+
+    for name in ("prepare-worktree", "discard-worktree"):
+        commands.add_parser(name).add_argument("--project", required=True)
+    committed = commands.add_parser("commit-fix")
+    for name in ("project", "key", "message"):
+        committed.add_argument(f"--{name}", required=True)
+    published = commands.add_parser("publish")
+    published.add_argument("--project", required=True)
+    published.add_argument("--title", required=True)
     return parser
 
 
@@ -217,6 +229,16 @@ def run(args: argparse.Namespace) -> dict:
         return {"qualifying": qualify(root)}
     if args.command == "proposed":
         return {"proposed": journal.proposed(root)}
+    if args.command == "reconcile":
+        return publish.reconcile(root, args.gh)
+    if args.command == "prepare-worktree":
+        return publish.prepare(root, args.project, args.gh)
+    if args.command == "commit-fix":
+        return publish.commit(root, args.project, args.key, args.message)
+    if args.command == "publish":
+        return publish.publish(root, args.project, args.title, args.gh)
+    if args.command == "discard-worktree":
+        return publish.discard(root, args.project)
     if args.command == "set-status":
         journal.set_status(
             root, args.key, args.project, args.status, args.link, args.since

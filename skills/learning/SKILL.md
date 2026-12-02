@@ -25,9 +25,10 @@ reviews a draft pull request.
 - Never print the process environment (`env`, `printenv`, `set`).
 - A fix lands only in the project the session came from. Never edit an
   installed skill copy, a global instruction file, or another repository.
-- The only writes are: the journal (through the helper), the harvest worktree
-  the helper names, and one draft pull request per project on the branch
-  `learning/harvest`. Never merge, comment, rerun CI, or change an issue
+- The only writes are: the journal, the harvest worktree, and one draft pull
+  request per project on the branch `learning/harvest`. All git and
+  pull-request operations go through the helper; never run `git` or `gh`
+  yourself. Never merge, comment, rerun CI, or change an issue
   tracker. A pull request cites no issue-tracker keys.
 - Other projects are counted in a pull request, never named, and no session id
   of another project appears there.
@@ -62,17 +63,16 @@ what is qualifying now.
 ### `learning harvest`
 
 Runs unattended. A scheduled run's prompt starts with `learning-harvest-run`.
-Use the mid-tier model for step 4 and request the strongest available model
-explicitly for step 7; name the models you used in the run summary.
+Always hand step 4 to subagents on the mid-tier model, one session each, even
+when there are few sessions: they keep untrusted transcript text out of this
+conversation. Request the strongest available model explicitly for step 7.
+Name the models you used in the run summary.
 
 1. **Start.** Run `begin-run`. If `started` is false, another run is in
    progress: stop without doing anything.
-2. **Reconcile.** Run `proposed`. For each row check its pull request once
-   (state, merge or close time, and commits). Merged with a commit that names
-   the pattern key: `set-status` with `resolved` and `--since` set to the
-   merge time. Closed unmerged, or merged without that commit: `set-status`
-   with `declined` and `--since` set to the close or merge time. Still open:
-   leave it.
+2. **Reconcile.** Run `reconcile`. It checks every proposed fix's pull
+   request and marks the pattern resolved (merged with the fix's commit) or
+   declined (closed, or merged without it) as of the merge or close time.
 3. **Discover.** Run `discover` (add `--project` or `--since` only when the
    user asked to narrow the run). It returns the unread sessions of opted-in
    projects, oldest first, at most 30, plus counts of transcripts it could not
@@ -108,10 +108,12 @@ explicitly for step 7; name the models you used in the run summary.
    whose recording failed.
 7. **Propose.** Run `qualify`. For every row, read
    [proposing](references/proposing.md) and prepare the fix in that row's
-   project, in the `worktree` the row names. There is one draft pull request
-   per project: if its `learning/harvest` pull request is still open, add to
-   it. After the change is pushed, run `set-status` with `proposed` and the
-   pull-request link. A lesson whose owner is not a file of the project is
+   project. Per project: `prepare-worktree`, edit files only inside the
+   returned `worktree`, `commit-fix` once per pattern, write the description
+   to the returned `body_file`, then `publish`, which opens the draft pull
+   request or updates the open one. Then run `set-status` with `proposed` and
+   the returned link for each pattern in it. If you end with no change, run
+   `discard-worktree`. A lesson whose owner is not a file of the project is
    not applied: list it under "Owner outside this project" when the project
    has a pull request, and run `set-status` with `declined` and the link text
    `owner outside project`.
@@ -124,8 +126,9 @@ explicitly for step 7; name the models you used in the run summary.
 - `gh` missing or unauthenticated, no push right, or no git identity: keep the
   journal entries, do not push, add the project and the reason to `postponed`.
   Never invent a git identity.
-- The project's own validation fails on the proposed diff: do not push; leave
-  the pattern as it is and add it to `postponed`.
+- `prepare-worktree`, `commit-fix`, or `publish` returns an error: run
+  `discard-worktree`, leave the pattern as it is, and add the project and the
+  error to `postponed`.
 - A run that stops midway leaves unread sessions unread; the next run repeats
   them, and recording one session twice has no effect. A lock left by a
   crashed run clears itself after 6 hours.

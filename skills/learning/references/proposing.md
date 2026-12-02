@@ -9,17 +9,12 @@ the `worktree` path to use, the counts `in_project` and `elsewhere`, and
 
 ## Worktree
 
-Fetch the default branch in the project's main checkout (`root`), then work
-only in the row's `worktree` path, never in a checkout the user is using.
-
-- An open pull request from `learning/harvest` exists: add the worktree on
-  that branch as fetched from the remote, and push normally.
-- None is open: create the worktree with the branch reset to the fetched
-  default branch (`git worktree add -B learning/harvest <worktree>
-  origin/<default>`), and push with `--force-with-lease`, since an earlier
-  merged or closed round may have left the branch behind.
-
-Remove the worktree when the push is done.
+Run `prepare-worktree --project <project>`. The helper fetches the project,
+creates the worktree under the journal folder, never in a checkout the user
+is using, and starts it from the open `learning/harvest` pull request if
+there is one, otherwise from the default branch. It returns `worktree`,
+`body_file`, `base`, and `open_pull_request`. Edit files only inside
+`worktree`.
 
 ## Resolve the owner
 
@@ -60,13 +55,17 @@ rule; drop incident-only detail.
 
 ## Commit and pull request
 
-- One commit per pattern, so a single fix can be dropped in review. The
-  commit subject starts with the pattern key; the next run finds the fix in
-  the merged pull request by that key.
-- Follow the project's own conventions for titles, labels, and required
-  checks when its instruction file defines them. Run the project's validation
-  before pushing.
-- Open the pull request as a draft, or update the open one. Description, per
+- One `commit-fix --project --key --message` per pattern, so a single fix can
+  be dropped in review. The helper starts the commit subject with the pattern
+  key; the next run's `reconcile` finds the fix by that key. It refuses an
+  empty change and a project without a git identity.
+- Follow the project's own conventions for titles and labels when its
+  instruction file defines them. The unattended run has no shell, so it does
+  not run the project's checks; they run in the project's CI on the draft
+  pull request, which is why it stays a draft until the user reviews it.
+- Write the description to `body_file`, then run `publish --project --title`.
+  It pushes, opens the draft pull request or updates the open one, removes
+  the worktree, and returns the link. Description, per
   fix: the pattern key, what happens, the outcome, and the counts from the
   row as "`in_project` in this project, `elsewhere` in other projects". Then
   the section "Owner outside this project".
