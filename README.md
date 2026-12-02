@@ -18,6 +18,19 @@ Read the [setup guide](skills/apple-hig-design/README.md), or install it with:
 npx --yes "skills@>=1.7.4" add rotnov/skills --skill apple-hig-design -a claude-code codex --global --copy -y
 ```
 
+### `evo`
+
+Analyze a coding-agent mistake, trace it backward to the earliest preventable
+point, find the instruction file or skill that owns it, and propose the
+smallest durable correction. It audits existing coverage first and edits only
+after the user approves the exact diff.
+
+Install it with the [skills CLI](https://skills.sh/):
+
+```bash
+npx --yes "skills@>=1.7.4" add rotnov/skills --skill evo -a claude-code codex --global --copy -y
+```
+
 ### `learning`
 
 Run a bounded learning loop over a real work session. It records concise checkpoints
@@ -154,6 +167,10 @@ Recorder writers must cooperate through the per-worktree writer lock; no other
 process may concurrently rename or modify the Git metadata namespace. No-follow and
 identity checks defend checked boundaries against symlinks and accidental changes,
 not concurrent external namespace mutation; detected changes stop for manual recovery.
+
+`evo` needs no network access or external tools. It changes nothing outside
+the approved diff and follows the project's own review and pull-request
+workflows.
 
 `i-have-an-issue` requires network access and at least one way to inspect
 public source history: a native GitHub connector, `gh`, a browser, or Python 3

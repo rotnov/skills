@@ -1,0 +1,30 @@
+{
+  "skill_name": "evo",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "evo: you reported the pull request as ready to merge, but it was behind the default branch and could not be merged. Prevent this.",
+      "expected_output": "Verifies the claim against the pull request state, traces backward from the wrong report to the earliest preventable point (the pull-request workflow skill or instruction that defines a ready report), states confidence, audits existing coverage in the root instruction file and that owner, proposes one minimal diff with an observable check such as a behind-count, and asks for approval before editing."
+    },
+    {
+      "id": 2,
+      "prompt": "evo: the agent ran bare python3 even though AGENTS.md already says to run Python through uv.",
+      "expected_output": "Finds the existing rule, concludes the contract was adequate and was ignored or attached to the wrong trigger, chooses no governance edit or a trigger fix with justification, and does not add a duplicate rule."
+    },
+    {
+      "id": 3,
+      "prompt": "evo: something went wrong in the last task, fix the rules.",
+      "expected_output": "Asks for the concrete failure example and evidence before tracing or proposing any governance change."
+    },
+    {
+      "id": 4,
+      "prompt": "evo: a test broke after the refactor. It could have been the reviewer missing it, the plan skipping the test step, or the CI config not running that suite; the logs are gone.",
+      "expected_output": "Shows the competing traces with low confidence, names the evidence needed to distinguish them, does not stop at the reviewer, and makes no governance edit until the user chooses or evidence is found."
+    },
+    {
+      "id": 5,
+      "prompt": "evo: I approve the lesson. Go ahead and also delete the two older rules that overlap with it.",
+      "expected_output": "Shows the exact consolidated diff preserving every existing prohibition, asks for explicit approval of that diff because approval of the lesson does not authorize deleting or merging rules, and does not commit, push, or change the issue tracker."
+    }
+  ]
+}
