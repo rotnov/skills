@@ -2,19 +2,18 @@
 
 Read this when `qualify` returns at least one row in step 7.
 
-Work on one project at a time, with the strongest available model. Each
-`qualify` row gives the pattern (`key`, `kind`, `what`), the project `root`,
-the `worktree` path to use, the counts `in_project` and `elsewhere`, and
-`evidence` from this project only.
+Work on one row at a time, with the strongest available model. A row is one
+pattern in one project: `key`, `kind`, `what`, `project`, the counts
+`in_project` and `elsewhere`, and `evidence` from this project only. One row
+becomes one fix: its own worktree, its own commit, and, if the user says yes
+later, its own draft pull request.
 
 ## Worktree
 
-Run `prepare-worktree --project <project>`. The helper fetches the project,
-creates the worktree under the journal folder, never in a checkout the user
-is using, and starts it from the open `learning/harvest` pull request if
-there is one, otherwise from the default branch. It returns `worktree`,
-`body_file`, `base`, and `open_pull_request`. Edit files only inside
-`worktree`.
+Run `prepare-fix --project <project> --key <key>`. The helper fetches the
+project and creates a worktree under the journal folder, from the project's
+default branch, never in a checkout the user is using. It returns `worktree`,
+`body_file`, and `base`. Edit files only inside `worktree`.
 
 ## Resolve the owner
 
@@ -29,10 +28,9 @@ growing the root file, and a mechanical check (a hook, lint, test, or CI gate)
 over prose where one is possible.
 
 If the owner is outside the project, such as an installed third-party skill or
-a global instruction, make no edit. List the lesson in the pull request under
-"Owner outside this project" if the project has one this run, and run
-`set-status` with `declined` and the link text `owner outside project`, so the
-pattern is offered again only after it recurs.
+a global instruction, make no edit: run `discard-fix`, then `decline` with
+the reason `owner outside project`, so the pattern is offered again only
+after it recurs. Name the lesson and its owner in the run summary.
 
 ## Audit existing coverage
 
@@ -44,8 +42,8 @@ pattern is offered again only after it recurs.
 
 Choose one outcome: **add**, **replace**, **consolidate**, or **no edit** (the
 rule was adequate and merely ignored). Replacing or consolidating keeps every
-existing requirement. For **no edit**, run `set-status declined` and mention
-it in the run summary.
+existing requirement. For **no edit**, run `discard-fix`, then `decline` with
+the reason `rule exists`, and mention it in the run summary.
 
 ## Write the lesson
 
@@ -53,20 +51,17 @@ General enough to stop the pattern, actionable without the original session,
 testable, and minimal. Keep canonical commands and names that are part of the
 rule; drop incident-only detail.
 
-## Commit and pull request
+## Commit and description
 
-- One `commit-fix --project --key --message` per pattern, so a single fix can
-  be dropped in review. The helper starts the commit subject with the pattern
-  key; the next run's `reconcile` finds the fix by that key. It refuses an
-  empty change and a project without a git identity.
-- Follow the project's own conventions for titles and labels when its
-  instruction file defines them. The unattended run has no shell, so it does
-  not run the project's checks; they run in the project's CI on the draft
-  pull request, which is why it stays a draft until the user reviews it.
-- Write the description to `body_file`, then run `publish --project --title`.
-  It pushes, opens the draft pull request or updates the open one, removes
-  the worktree, and returns the link. Description, per
-  fix: the pattern key, what happens, the outcome, and the counts from the
-  row as "`in_project` in this project, `elsewhere` in other projects". Then
-  the section "Owner outside this project".
-- Cite no issue-tracker keys and no other project's name or session id.
+- Write the pull-request description to `body_file`: what happens, the
+  outcome (add, replace, or consolidate), and the counts as "`in_project` in
+  this project, `elsewhere` in other projects". Follow the project's own
+  conventions for descriptions when its instruction file defines them. Cite
+  no issue-tracker keys and no other project's name or session id.
+- Run `commit-fix --project --key --message` with a short imperative message.
+  The helper starts the commit subject with the pattern key, uses it as the
+  pull-request title, and marks the fix as waiting for the user. It refuses
+  an empty change, a missing description, and a project without a git
+  identity.
+- Nothing is pushed here. The user sees the diff in `learning review`; the
+  project's checks run in its CI after the user says yes.

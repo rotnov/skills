@@ -233,12 +233,13 @@ smoke_state="$install_root/harvest state"
 mkdir -p "$smoke_home"
 
 for harvest in "$claude_harvest" "$codex_harvest"; do
-  "$uv_bin" run --no-project --python 3.12 "$harvest" \
-    --home "$smoke_home" --state-dir "$smoke_state" status |
+  LEARNING_HOME="$smoke_home" LEARNING_STATE_DIR="$smoke_state" \
+    "$uv_bin" run --no-project --python 3.12 "$harvest" status |
     grep -q '"run_in_progress": false'
-  "$uv_bin" run --no-project --python 3.12 "$harvest" \
-    --home "$smoke_home" --state-dir "$smoke_state" discover |
+  LEARNING_HOME="$smoke_home" LEARNING_STATE_DIR="$smoke_state" \
+    "$uv_bin" run --no-project --python 3.12 "$harvest" discover |
     grep -q '"sessions": \[\]'
+  test ! -e "$(dirname "$harvest")/__pycache__"
 done
 
 echo "Pinned skills.sh CLI discovery, cross-client installation, and harvest helper: valid"

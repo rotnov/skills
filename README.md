@@ -20,11 +20,11 @@ npx --yes "skills@>=1.7.4" add rotnov/skills --skill apple-hig-design -a claude-
 
 ### `learning`
 
-Learn from past sessions in the background. A daily headless run reads the
-Claude Code and Codex transcripts already on the machine, keeps one local
-journal of what went wrong or worked well, and, once a pattern recurs,
-proposes a fix as a draft pull request in the project where it happened.
-Nothing to start or stop; projects join by a project-level install.
+Learn from past sessions in the background. A daily run reads the Claude Code
+and Codex transcripts already on the machine, keeps one local journal of what
+went wrong or worked well, and, once a pattern recurs, prepares a fix for the
+project where it happened. It asks about each fix, one at a time, and opens a
+draft pull request only on a yes. Nothing to start or stop.
 
 Read the [setup guide](skills/learning/README.md), or install it with:
 
@@ -140,13 +140,14 @@ Agent Skills-compatible clients, including Codex and Claude Code. Skills ship
 no client-specific metadata. Each skill's own `README.md` carries a
 ready-to-paste installation prompt for your agent.
 
-`learning` requires Git, `uv`, and an authenticated `gh` CLI, plus a headless
-agent command for its daily run. Helper commands select Python 3.12 through
-`uv`, isolated from the host project's dependency metadata. It reads only
-transcripts on the local machine, keeps its journal in the user's state
-directory outside every repository, and changes a project only through one
-draft pull request. Its `evals/evals.json` contains unscored portable
-scenarios; this repository publishes no benchmark score for this version.
+`learning` requires Git, `uv`, and an authenticated `gh` CLI, plus a client
+that can run a daily scheduled task or a headless agent command. Helper
+commands select Python 3.12 through `uv`, isolated from the host project's
+dependency metadata. It reads only transcripts on the local machine, keeps
+its journal in the user's state directory outside every repository, and
+changes a project only through a draft pull request the user approved. Its
+`evals/evals.json` contains unscored portable scenarios; this repository
+publishes no benchmark score for this version.
 
 `i-have-an-issue` requires network access and at least one way to inspect
 public source history: a native GitHub connector, `gh`, a browser, or Python 3

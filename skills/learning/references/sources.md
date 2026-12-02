@@ -44,6 +44,8 @@ source-map gap and continue with what did parse. Never patch the helper
 during a harvest run and never read whole transcripts into the conversation;
 the fix is a helper change with a fixture test, made in a normal session.
 
-`not_located` lists transcripts whose working directory does not map to a
-git repository, for example a session started in a folder that holds several
-repositories. They are skipped; report the count.
+`not_located` counts transcripts whose working directory no longer exists and
+was never seen inside a repository; `not_located_sample` shows a few paths.
+They are skipped; report the count. A session started in an existing folder
+that is not a repository is read and recorded under that folder's path.
+`unparsed` counts transcripts of at least 20 lines that yield no events.

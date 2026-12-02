@@ -13,8 +13,8 @@ FORBIDDEN_RE = re.compile(r"/Users/|/home/[a-z]|[A-Z]:\\Users\\|\.ievo/", re.I)
 REMOVED = ("learning start", "learning resume", "learning flush", "learning end",
            "recording.py", "prepare-end")
 COMMANDS = ("begin-run", "reconcile", "discover", "digest", "patterns", "record",
-            "qualify", "prepare-worktree", "commit-fix", "publish",
-            "discard-worktree", "set-status", "commit-cursor", "end-run", "status")
+            "commit-cursor", "qualify", "prepare-fix", "commit-fix", "discard-fix",
+            "decline", "pending", "answer", "unmute", "end-run", "status")
 
 
 class LearningSkillTests(unittest.TestCase):
@@ -57,41 +57,42 @@ class LearningSkillTests(unittest.TestCase):
             "Never copy transcript text",
             "Never print the process environment",
             "only in the project the session came from",
-            "Owner outside this project",
-            "never named",
-            "one draft pull request per project",
-            "learning/harvest",
-            "learning-harvest-run",
-            "mid-tier model",
-            "strongest available model",
-            "Never merge",
-            "cites no issue-tracker keys",
-            "return findings as JSON",
+            "Nothing leaves the machine without the user's yes",
             "never run `git` or `gh` yourself",
+            "never named",
+            "learning-harvest-run",
             "Always hand step 4 to subagents",
             "Do step 7 in a subagent started with the strongest available model",
+            "return findings as JSON",
             "shell-quote every argument",
             "one at a time",
+            "never answer for the user",
+            "cites no issue-tracker keys",
         ):
             self.assertIn(phrase, skill, phrase)
 
-    def test_setup_forbids_a_chat_per_run(self) -> None:
+    def test_scheduling_prefers_the_client_and_keeps_the_fallback_narrow(self) -> None:
         text = " ".join(
             (SKILL_DIR / "references" / "scheduling.md").read_text(encoding="utf-8").split()
         )
+        self.assertIn("client's own scheduler", text)
+        self.assertIn("update it instead of adding a second one", text)
         self.assertIn("--no-session-persistence", text)
-        self.assertIn("must not create a new chat for every run", text)
-        self.assertNotIn("<allow-list>", text)
-        self.assertIn("--add-dir", text)
+        self.assertIn("never from the home directory", text)
         self.assertNotIn("Bash(git", text)
         self.assertNotIn("Bash(gh", text)
-        self.assertIn("current sign-in", text)
         self.assertNotIn("setup-token", text)
 
-    def test_readme_explains_both_levels(self) -> None:
+    def test_helper_takes_no_location_arguments(self) -> None:
+        source = (SKILL_DIR / "scripts" / "harvest.py").read_text(encoding="utf-8")
+        for flag in ('"--home"', '"--state-dir"', '"--gh"'):
+            self.assertNotIn(flag, source)
+
+    def test_readme_states_the_contract(self) -> None:
         readme = " ".join((SKILL_DIR / "README.md").read_text(encoding="utf-8").split())
         self.assertIn("--global", readme)
-        self.assertIn("project-level install", readme)
+        self.assertIn("every project", readme)
+        self.assertIn("Publishes nothing on its own", readme)
         self.assertIn("## Setup guide for agents", (SKILL_DIR / "README.md").read_text())
 
     def test_evals_are_well_formed(self) -> None:
