@@ -20,16 +20,16 @@ npx --yes "skills@>=1.7.4" add rotnov/skills --skill apple-hig-design -a claude-
 
 ### `learning`
 
-Run a bounded learning loop over a real work session. It records concise checkpoints
-outside the working tree, extracts reusable lessons, resolves each lesson to its
-canonical project skill, and applies only user-approved changes.
-Use `learning flush` to apply accumulated lessons and keep the recording open, or
-`learning end` to apply them and stop recording.
+Learn from past sessions in the background. A daily headless run reads the
+Claude Code and Codex transcripts already on the machine, keeps one local
+journal of what went wrong or worked well, and, once a pattern recurs,
+proposes a fix as a draft pull request in the project where it happened.
+Nothing to start or stop; projects join by a project-level install.
 
-Install it with the [skills CLI](https://skills.sh/):
+Read the [setup guide](skills/learning/README.md), or install it with:
 
 ```bash
-npx skills add rotnov/skills --skill learning
+npx --yes "skills@>=1.7.4" add rotnov/skills --skill learning -a claude-code codex --global --copy -y
 ```
 
 ### `i-have-an-issue`
@@ -140,20 +140,13 @@ Agent Skills-compatible clients, including Codex and Claude Code. Skills ship
 no client-specific metadata. Each skill's own `README.md` carries a
 ready-to-paste installation prompt for your agent.
 
-`learning` requires Git, `uv`, and a platform with safe no-follow
-directory-descriptor operations for recording mutations. Recorder commands explicitly
-select Python 3.12 through `uv`, isolating them from the host project's dependency
-metadata and Python pin.
-Continuation in a later task is explicit through `learning resume`.
-Before proposing a skill mutation at `learning end` or `learning flush`, the workflow reads the current
-Agent Skills specification. If it is unavailable, mutation requires a suitable
-official Agent Skills validator; without either source the recording remains resumable.
-Its `evals/evals.json` contains unscored portable scenarios; this repository
-publishes no benchmark score for this version.
-Recorder writers must cooperate through the per-worktree writer lock; no other
-process may concurrently rename or modify the Git metadata namespace. No-follow and
-identity checks defend checked boundaries against symlinks and accidental changes,
-not concurrent external namespace mutation; detected changes stop for manual recovery.
+`learning` requires Git, `uv`, and an authenticated `gh` CLI, plus a headless
+agent command for its daily run. Helper commands select Python 3.12 through
+`uv`, isolated from the host project's dependency metadata. It reads only
+transcripts on the local machine, keeps its journal in the user's state
+directory outside every repository, and changes a project only through one
+draft pull request. Its `evals/evals.json` contains unscored portable
+scenarios; this repository publishes no benchmark score for this version.
 
 `i-have-an-issue` requires network access and at least one way to inspect
 public source history: a native GitHub connector, `gh`, a browser, or Python 3
