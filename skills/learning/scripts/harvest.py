@@ -1,41 +1,56 @@
-"""Command-line entry point of the learning harvester."""
+"""Command-line entry point of the learning harvester.
+
+Locations come from the environment, never from arguments, so a run that is
+only allowed to call this file cannot redirect it:
+  LEARNING_HOME       home directory holding the transcripts (default: the user's)
+  LEARNING_STATE_DIR  journal directory (default: the user's state directory)
+  LEARNING_GH         GitHub CLI executable (default: gh)
+"""
 
 from __future__ import annotations
 
-import argparse
-import json
-import re
 import sys
-import time
-from datetime import datetime, timezone
-from pathlib import Path
 
-import digest
-import journal
-import projects
-import publish
-import transcripts
+sys.dont_write_bytecode = True
+
+import argparse  # noqa: E402
+import json  # noqa: E402
+import os  # noqa: E402
+import time  # noqa: E402
+from datetime import datetime, timezone  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import digest  # noqa: E402
+import journal  # noqa: E402
+import projects  # noqa: E402
+import publish  # noqa: E402
+import transcripts  # noqa: E402
 
 LOOKBACK_SECONDS = 14 * 86400
 MIN_TOOL_CALLS = 3
 DEFAULT_LIMIT = 30
 UNPARSED_MIN_LINES = 20
+NOT_LOCATED_SAMPLE = 5
+
+
+def home_dir() -> Path:
+    return Path(os.environ.get("LEARNING_HOME") or Path.home())
+
+
+def state_dir() -> Path:
+    return journal.state_dir(os.environ.get("LEARNING_STATE_DIR"))
 
 
 def resolve_project(root: Path, cwd: str) -> projects.Project | None:
     """Resolve a working directory, remembering it for when it is removed."""
     if cwd and Path(cwd).is_dir():
         project = projects.resolve(cwd)
-        if project is not None:
+        if project is not None and project.is_repo:
             journal.remember_project(root, cwd, project.project_id, project.root)
         return project
     known = journal.remembered_project(root, cwd) if cwd else None
     if known:
-        return projects.Project(
-            project_id=known["project_id"],
-            root=known["root"],
-            opted_in=projects.is_opted_in(Path(known["root"])),
-        )
+        return projects.Project(project_id=known["project_id"], root=known["root"])
     return projects.resolve(cwd)
 
 
@@ -58,7 +73,8 @@ def discover(home: Path, root: Path, project_filter: str | None,
     candidates: list[tuple[float, dict]] = []
     not_located: list[str] = []
     unparsed = {"claude": 0, "codex": 0}
-    for client, path in transcripts.list_transcripts(home):
+    for client, listed in transcripts.list_transcripts(home):
+        path = listed.resolve()
         stat = path.stat()
         entry = cursors.get(str(path))
         if entry and int(entry.get("size", -1)) == stat.st_size:
@@ -74,8 +90,6 @@ def discover(home: Path, root: Path, project_filter: str | None,
         if project is None:
             not_located.append(str(path))
             continue
-        if not project.opted_in:
-            continue
         if project_filter and project_filter not in (project.project_id, project.root):
             continue
         session = transcripts.parse(client, path)
@@ -88,8 +102,6 @@ def discover(home: Path, root: Path, project_filter: str | None,
             continue
         start = int((entry or {}).get("line", 0))
         end = transcripts.stable_end(session, now)
-        if end <= start:
-            continue
         if not any(start <= event.line < end for event in session.events):
             continue
         candidates.append(
@@ -100,19 +112,18 @@ def discover(home: Path, root: Path, project_filter: str | None,
                     "session_id": session.session_id,
                     "path": str(path),
                     "project_id": project.project_id,
-                    "project_root": project.root,
                     "from_line": start,
                     "to_line": end,
                 },
             )
         )
     candidates.sort(key=lambda pair: pair[0])
-    chosen = [item for _, item in candidates[:limit]]
     return {
-        "sessions": chosen,
-        "not_located": not_located,
-        "unparsed": unparsed,
+        "sessions": [item for _, item in candidates[:limit]],
         "remaining": max(0, len(candidates) - limit),
+        "not_located": len(not_located),
+        "not_located_sample": not_located[:NOT_LOCATED_SAMPLE],
+        "unparsed": unparsed,
     }
 
 
@@ -120,8 +131,8 @@ def record(home: Path, root: Path, args: argparse.Namespace) -> dict:
     """Derive project and session from the transcript itself, never from arguments."""
     path = transcript_path(home, args.path)
     project = resolve_project(root, transcripts.peek_cwd(args.client, path))
-    if project is None or not project.opted_in:
-        raise journal.JournalError("the session's project has not opted in")
+    if project is None:
+        raise journal.JournalError("the session's project could not be located")
     session = transcripts.parse(args.client, path)
     return journal.record(
         root,
@@ -140,24 +151,12 @@ def record(home: Path, root: Path, args: argparse.Namespace) -> dict:
     )
 
 
-def qualify(root: Path) -> list[dict]:
-    rows = []
-    for row in journal.qualifying(root):
-        if not projects.is_opted_in(Path(row["root"])):
-            continue
-        slug = re.sub(r"[^a-z0-9]+", "-", row["project"].lower()).strip("-")
-        rows.append({**row, "worktree": str(root / "worktrees" / slug)})
-    return rows
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="harvest.py")
-    parser.add_argument("--home", default=str(Path.home()))
-    parser.add_argument("--state-dir", default=None)
-    parser.add_argument("--gh", default="gh", help=argparse.SUPPRESS)
     commands = parser.add_subparsers(dest="command", required=True)
 
-    commands.add_parser("begin-run")
+    for name in ("begin-run", "reconcile", "patterns", "qualify", "pending", "status"):
+        commands.add_parser(name)
 
     found = commands.add_parser("discover")
     found.add_argument("--project")
@@ -170,8 +169,6 @@ def build_parser() -> argparse.ArgumentParser:
     digested.add_argument("--from-line", type=int, required=True)
     digested.add_argument("--to-line", type=int, required=True)
 
-    commands.add_parser("patterns")
-
     recorded = commands.add_parser("record")
     for name in ("key", "kind", "path", "when", "effect"):
         recorded.add_argument(f"--{name}", required=True)
@@ -180,78 +177,75 @@ def build_parser() -> argparse.ArgumentParser:
     recorded.add_argument("--line", type=int, required=True)
     recorded.add_argument("--serious", action="store_true")
 
-    commands.add_parser("qualify")
-    commands.add_parser("proposed")
-
-    status = commands.add_parser("set-status")
-    status.add_argument("--key", required=True)
-    status.add_argument("--project", required=True)
-    status.add_argument("--status", required=True)
-    status.add_argument("--link", default="")
-    status.add_argument("--since", default="")
-
     cursor = commands.add_parser("commit-cursor")
     cursor.add_argument("--path", required=True)
     cursor.add_argument("--line", type=int, required=True)
 
-    ended = commands.add_parser("end-run")
-    ended.add_argument("--summary", default="{}")
-
-    commands.add_parser("status")
-    commands.add_parser("reconcile")
-
-    for name in ("prepare-worktree", "discard-worktree"):
-        commands.add_parser(name).add_argument("--project", required=True)
+    for name in ("prepare-fix", "discard-fix"):
+        fix = commands.add_parser(name)
+        fix.add_argument("--project", required=True)
+        fix.add_argument("--key", required=True)
     committed = commands.add_parser("commit-fix")
     for name in ("project", "key", "message"):
         committed.add_argument(f"--{name}", required=True)
-    published = commands.add_parser("publish")
-    published.add_argument("--project", required=True)
-    published.add_argument("--title", required=True)
+    declined = commands.add_parser("decline")
+    for name in ("project", "key", "reason"):
+        declined.add_argument(f"--{name}", required=True)
+    answered = commands.add_parser("answer")
+    answered.add_argument("--project", required=True)
+    answered.add_argument("--key", required=True)
+    answered.add_argument("--decision", required=True, choices=("yes", "no", "mute"))
+    unmuted = commands.add_parser("unmute")
+    unmuted.add_argument("--project", required=True)
+
+    ended = commands.add_parser("end-run")
+    ended.add_argument("--summary", default="{}")
     return parser
 
 
 def run(args: argparse.Namespace) -> dict:
-    root = journal.state_dir(args.state_dir)
-    home = Path(args.home)
-    if args.command == "begin-run":
+    root = state_dir()
+    home = home_dir()
+    command = args.command
+    if command == "begin-run":
         return {"started": journal.begin_run(root)}
-    if args.command == "discover":
+    if command == "reconcile":
+        return publish.reconcile(root)
+    if command == "discover":
         return discover(home, root, args.project, args.since, args.limit)
-    if args.command == "digest":
+    if command == "digest":
         session = transcripts.parse(args.client, transcript_path(home, args.path))
         return digest.build(session, args.from_line, args.to_line)
-    if args.command == "patterns":
+    if command == "patterns":
         return {"patterns": journal.list_patterns(root)}
-    if args.command == "record":
+    if command == "record":
         return record(home, root, args)
-    if args.command == "qualify":
-        return {"qualifying": qualify(root)}
-    if args.command == "proposed":
-        return {"proposed": journal.proposed(root)}
-    if args.command == "reconcile":
-        return publish.reconcile(root, args.gh)
-    if args.command == "prepare-worktree":
-        return publish.prepare(root, args.project, args.gh)
-    if args.command == "commit-fix":
-        return publish.commit(root, args.project, args.key, args.message)
-    if args.command == "publish":
-        return publish.publish(root, args.project, args.title, args.gh)
-    if args.command == "discard-worktree":
-        return publish.discard(root, args.project)
-    if args.command == "set-status":
-        journal.set_status(
-            root, args.key, args.project, args.status, args.link, args.since
-        )
-        return {"ok": True}
-    if args.command == "commit-cursor":
+    if command == "commit-cursor":
         path = transcript_path(home, args.path)
+        size = path.stat().st_size
         with path.open("rb") as handle:
             total = sum(1 for _ in handle)
-        size = path.stat().st_size if args.line >= total else 0
-        journal.commit_cursor(root, str(path), args.line, size)
+        journal.commit_cursor(root, str(path), args.line, size if args.line >= total else 0)
         return {"ok": True}
-    if args.command == "end-run":
+    if command == "qualify":
+        return {"qualifying": journal.qualifying(root)}
+    if command == "prepare-fix":
+        return publish.prepare(root, args.project, args.key)
+    if command == "commit-fix":
+        return publish.commit(root, args.project, args.key, args.message)
+    if command == "discard-fix":
+        return publish.discard(root, args.project, args.key)
+    if command == "decline":
+        journal.set_status(root, args.key, args.project, "declined", args.reason)
+        return {"ok": True}
+    if command == "pending":
+        return publish.pending(root)
+    if command == "answer":
+        return publish.answer(root, args.project, args.key, args.decision)
+    if command == "unmute":
+        journal.set_muted(root, args.project, False)
+        return {"ok": True}
+    if command == "end-run":
         summary = json.loads(args.summary)
         if not isinstance(summary, dict):
             raise journal.JournalError("--summary must be a JSON object")

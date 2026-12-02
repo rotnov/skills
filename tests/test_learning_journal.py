@@ -120,6 +120,37 @@ class JournalTests(unittest.TestCase):
         with self.assertRaises(journal.JournalError):
             add(self.root, kind="guess")
 
+    def test_ready_muted_and_folder_projects_are_not_offered(self) -> None:
+        add(self.root, serious=True)
+        key, project = "git-ready-claimed-while-behind", "github.com/acme/app"
+        self.assertEqual(len(journal.qualifying(self.root)), 1)
+        journal.set_status(self.root, key, project, "ready")
+        self.assertEqual(journal.qualifying(self.root), [])
+        journal.set_status(self.root, key, project, "open")
+        journal.set_muted(self.root, project, True)
+        self.assertEqual(journal.qualifying(self.root), [])
+        self.assertEqual(journal.status(self.root)["muted"], [project])
+        journal.set_muted(self.root, project, False)
+        self.assertEqual(len(journal.qualifying(self.root)), 1)
+        folder = add(
+            self.root, key="deploy-step-skipped-silently", project="/work/folder",
+            project_root="", session="f1", serious=True,
+        )
+        self.assertEqual(folder["qualifying"], [])
+
+    def test_folder_sessions_count_toward_recurrence_elsewhere(self) -> None:
+        add(self.root, project="/work/folder", project_root="", session="f1")
+        result = add(self.root, session="s2", when="2026-12-02T09:00:00Z")
+        self.assertEqual(result["qualifying"], ["github.com/acme/app"])
+        row = journal.qualifying(self.root)[0]
+        self.assertEqual((row["in_project"], row["elsewhere"]), (1, 1))
+
+    def test_later_serious_finding_in_same_session_is_kept(self) -> None:
+        add(self.root)
+        result = add(self.root, line=90, serious=True)
+        self.assertFalse(result["added"])
+        self.assertEqual(result["qualifying"], ["github.com/acme/app"])
+
     def test_cursor_round_trip(self) -> None:
         self.assertEqual(journal.get_cursor(self.root, "/t/a.jsonl"), {"line": 0, "size": 0})
         journal.commit_cursor(self.root, "/t/a.jsonl", 42, 1000)
@@ -175,7 +206,7 @@ class JournalTests(unittest.TestCase):
             "proposed", "https://example.test/pull/1",
         )
         self.assertEqual(
-            journal.proposed(self.root),
+            journal.with_status(self.root, "proposed"),
             [{"key": "git-ready-claimed-while-behind", "project": "github.com/acme/app",
               "link": "https://example.test/pull/1"}],
         )

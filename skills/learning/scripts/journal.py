@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 KINDS = ("correction", "recovery", "technique")
-STATUSES = ("open", "proposed", "resolved", "declined")
+STATUSES = ("open", "ready", "proposed", "resolved", "declined")
 KEY_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+){2,5}$")
 RUN_LOCK_STALE_SECONDS = 6 * 3600
 WRITE_LOCK_STALE_SECONDS = 60
@@ -118,7 +118,7 @@ def counted(pattern: dict, project: str) -> list[dict]:
 def qualifying_projects(pattern: dict) -> list[str]:
     result = []
     for project, state in pattern["projects"].items():
-        if state["status"] == "proposed":
+        if state["status"] in ("ready", "proposed") or not state.get("root"):
             continue
         items = counted(pattern, project)
         if not any(item["project"] == project for item in items):
@@ -166,10 +166,14 @@ def record(
                 "occurrences": [],
                 "projects": {},
             }
-        seen = any(
-            item["client"] == client and item["session"] == session
+        earlier = [
+            item
             for item in pattern["occurrences"]
-        )
+            if item["client"] == client and item["session"] == session
+        ]
+        seen = bool(earlier)
+        if seen and serious:
+            earlier[0]["serious"] = True
         if not seen:
             pattern["occurrences"].append(
                 {
@@ -196,10 +200,37 @@ def record(
     }
 
 
-def qualifying(root: Path) -> list[dict]:
+def muted(root: Path) -> list[str]:
+    value = read_json(root / "muted.json", [])
+    return value if isinstance(value, list) else []
+
+
+def set_muted(root: Path, project: str, on: bool) -> None:
+    with WriteLock(root):
+        current = [item for item in muted(root) if item != project]
+        if on:
+            current.append(project)
+        write_json(root / "muted.json", sorted(current))
+
+
+def with_status(root: Path, status: str) -> list[dict]:
     rows = []
     for pattern in load_all(root):
+        for project, state in pattern["projects"].items():
+            if state["status"] == status:
+                rows.append(
+                    {"key": pattern["key"], "project": project, "link": state["link"]}
+                )
+    return rows
+
+
+def qualifying(root: Path) -> list[dict]:
+    rows = []
+    silenced = set(muted(root))
+    for pattern in load_all(root):
         for project in qualifying_projects(pattern):
+            if project in silenced:
+                continue
             items = counted(pattern, project)
             own = [item for item in items if item["project"] == project]
             rows.append(
@@ -243,17 +274,6 @@ def list_patterns(root: Path) -> list[dict]:
     return [
         {"key": p["key"], "kind": p["kind"], "what": p["what"]} for p in load_all(root)
     ]
-
-
-def proposed(root: Path) -> list[dict]:
-    rows = []
-    for pattern in load_all(root):
-        for project, state in pattern["projects"].items():
-            if state["status"] == "proposed":
-                rows.append(
-                    {"key": pattern["key"], "project": project, "link": state["link"]}
-                )
-    return rows
 
 
 def read_cursors(root: Path) -> dict:
@@ -343,6 +363,7 @@ def status(root: Path) -> dict:
         )
     return {
         "state_dir": str(root),
+        "muted": muted(root),
         "run_in_progress": run_lock_held(root),
         "last_run": last_run(root),
         "patterns": patterns,

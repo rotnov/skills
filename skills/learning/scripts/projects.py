@@ -1,8 +1,7 @@
-"""Resolve a session's project and whether it opted in to learning."""
+"""Resolve the project a session's working directory belongs to."""
 
 from __future__ import annotations
 
-import json
 import re
 import subprocess
 from dataclasses import dataclass
@@ -12,8 +11,11 @@ from pathlib import Path
 @dataclass
 class Project:
     project_id: str
-    root: str
-    opted_in: bool
+    root: str  # main checkout of a git repository; "" when the folder is not one
+
+    @property
+    def is_repo(self) -> bool:
+        return bool(self.root)
 
 
 def git(directory: Path, *args: str) -> str | None:
@@ -22,6 +24,8 @@ def git(directory: Path, *args: str) -> str | None:
             ["git", "-C", str(directory), *args],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=10,
             check=False,
         )
@@ -48,30 +52,23 @@ def normalize_remote(url: str) -> str:
     return text.lower()
 
 
-def is_opted_in(root: Path) -> bool:
-    if (root / ".agents" / "skills" / "learning").exists():
-        return True
-    if (root / ".claude" / "skills" / "learning").exists():
-        return True
-    lock = root / "skills-lock.json"
-    if lock.is_file():
-        try:
-            skills = json.loads(lock.read_text(encoding="utf-8")).get("skills")
-        except (ValueError, OSError):
-            return False
-        return isinstance(skills, dict) and "learning" in skills
-    return False
-
-
 def resolve(cwd: str) -> Project | None:
+    """The project of a working directory.
+
+    A folder outside any repository is still a project, identified by its
+    path: its sessions count toward recurrence, but nothing can be proposed
+    there. A folder that no longer exists resolves through its nearest
+    existing ancestor only when that ancestor is inside a repository.
+    """
     if not cwd:
         return None
-    start = existing_ancestor(Path(cwd))
+    path = Path(cwd)
+    start = existing_ancestor(path)
     if start is None:
         return None
     top = git(start, "rev-parse", "--show-toplevel")
     if not top:
-        return None
+        return Project(project_id=str(path.resolve()), root="") if path.is_dir() else None
     worktree_root = Path(top).resolve()
     common = git(worktree_root, "rev-parse", "--path-format=absolute", "--git-common-dir")
     main_root = worktree_root
@@ -79,5 +76,4 @@ def resolve(cwd: str) -> Project | None:
         main_root = Path(common).parent.resolve()
     url = git(worktree_root, "config", "--get", "remote.origin.url")
     project_id = normalize_remote(url) if url else str(main_root)
-    opted_in = is_opted_in(worktree_root) or is_opted_in(main_root)
-    return Project(project_id=project_id, root=str(main_root), opted_in=opted_in)
+    return Project(project_id=project_id, root=str(main_root))

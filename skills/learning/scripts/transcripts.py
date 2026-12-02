@@ -179,6 +179,7 @@ def codex_failed(output: object) -> bool:
 def parse_codex(path: Path) -> Session:
     session = Session(client="codex", session_id=path.stem, path=path)
     names: dict[str, str] = {}
+    seen_meta = False
     for index, row in read_jsonl(path):
         session.line_count = index + 1
         if not row:
@@ -188,6 +189,11 @@ def parse_codex(path: Path) -> Session:
             continue
         stamp = str(row.get("timestamp") or "")
         if row.get("type") == "session_meta":
+            # A subagent that forked its parent's context carries a copy of
+            # the parent's meta after its own; only the first one is its own.
+            if seen_meta:
+                continue
+            seen_meta = True
             session.cwd = str(payload.get("cwd") or "")
             session.session_id = str(payload.get("id") or path.stem)
             session.parent = str(payload.get("parent_thread_id") or "")
