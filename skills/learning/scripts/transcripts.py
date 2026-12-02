@@ -70,9 +70,17 @@ def flatten(content: object) -> str:
     return "" if content is None else str(content)
 
 
+# Context blocks a client adds to the user's turn; they are not the user's words.
+INJECTED_PREFIXES = (
+    "<",
+    "# AGENTS.md",
+    "# Response annotations",
+    "## Referenced chats",
+)
+
+
 def is_injected(text: str) -> bool:
-    start = text.lstrip()
-    return start.startswith("<") or start.startswith("# AGENTS.md")
+    return text.lstrip().startswith(INJECTED_PREFIXES)
 
 
 def peek_cwd(client: str, path: Path) -> str:

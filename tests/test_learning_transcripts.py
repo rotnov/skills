@@ -157,7 +157,16 @@ class TranscriptTests(unittest.TestCase):
         fork = transcripts.parse("codex", self.codex(name="fork", forked_from_id="root-1"))
         self.assertEqual(fork.group, "root-1")
         plain = transcripts.parse(
-            "codex", self.codex(turns=[{"user": "# AGENTS.md instructions"}, {"user": "go"}], name="p")
+            "codex",
+            self.codex(
+                turns=[
+                    {"user": "# AGENTS.md instructions"},
+                    {"user": "# Response annotations:\n- note"},
+                    {"user": "## Referenced chats with Codex:\n- chat"},
+                    {"user": "go"},
+                ],
+                name="p",
+            ),
         )
         self.assertFalse(transcripts.is_subagent(plain))
         self.assertEqual(plain.group, "codex-s")

@@ -26,7 +26,9 @@ line has `type`, `timestamp`, and `payload`. The `session_meta` line carries
 the session id and working directory. `response_item` payloads are `message`
 (roles `user`, `assistant`, `developer`), `function_call` or
 `custom_tool_call`, and their `..._output` counterparts. A tool call counts as
-failed when its output carries a non-zero exit code. A rollout whose
+failed when its output carries a non-zero exit code. User-role messages that
+begin with a client context block (`# AGENTS.md`, `# Response annotations`,
+`## Referenced chats`, or a tag) are not the user's words and are skipped. A rollout whose
 `session_meta` has `parent_thread_id` is a subagent and is skipped; one with
 `forked_from_id` is counted as the same session as its origin.
 
