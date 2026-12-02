@@ -85,7 +85,8 @@ class LearningSkillTests(unittest.TestCase):
         self.assertIn("--add-dir", text)
         self.assertNotIn("Bash(git", text)
         self.assertNotIn("Bash(gh", text)
-        self.assertIn("claude setup-token", text)
+        self.assertIn("current sign-in", text)
+        self.assertNotIn("setup-token", text)
 
     def test_readme_explains_both_levels(self) -> None:
         readme = " ".join((SKILL_DIR / "README.md").read_text(encoding="utf-8").split())

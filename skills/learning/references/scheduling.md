@@ -43,10 +43,10 @@ claude -p "learning-harvest-run: Run the learning skill's harvest operation and 
   strongest model explicitly for the propose step.
 - Run it from the user's home directory and use the absolute path of the
   agent executable; a scheduler runs with a minimal `PATH`.
-- An interactive sign-in expires. For a scheduled run, create a long-lived
-  token with `claude setup-token` and give it to the scheduler entry as the
-  `CLAUDE_CODE_OAUTH_TOKEN` environment variable, stored where only the user
-  can read it. Never write the token into the skill, the journal, or a log.
+- The run uses the agent's current sign-in. When that sign-in expires, runs
+  fail until the user signs in again; `learning status` shows the last
+  successful run, so a gap is visible. Do not create or store a separate
+  token.
 
 For another client, use its headless mode with session saving turned off and
 an equivalent restriction. If it has none, tell the user and do not install a
