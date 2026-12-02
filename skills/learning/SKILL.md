@@ -65,8 +65,9 @@ what is qualifying now.
 Runs unattended. A scheduled run's prompt starts with `learning-harvest-run`.
 Always hand step 4 to subagents on the mid-tier model, one session each, even
 when there are few sessions: they keep untrusted transcript text out of this
-conversation. Request the strongest available model explicitly for step 7.
-Name the models you used in the run summary.
+conversation. Do step 7 in a subagent started with the strongest available
+model (for example `opus` in Claude Code), since the run itself starts on the
+mid tier. Name the models you used in the run summary.
 
 1. **Start.** Run `begin-run`. If `started` is false, another run is in
    progress: stop without doing anything.

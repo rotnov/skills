@@ -69,6 +69,7 @@ class LearningSkillTests(unittest.TestCase):
             "return findings as JSON",
             "never run `git` or `gh` yourself",
             "Always hand step 4 to subagents",
+            "Do step 7 in a subagent started with the strongest available model",
             "shell-quote every argument",
             "one at a time",
         ):
