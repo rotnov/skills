@@ -31,8 +31,11 @@ sessions that ran elsewhere are not seen.
 
 ## What it does and does not do
 
-- Reads the sessions of every project on the machine. It never copies
-  transcript text into the journal or a pull request.
+- Reads the sessions of every project on the machine, taking projects in
+  turn, in batches of 30 and up to 150 sessions a run. What is left, and any
+  session that aged out of the 14-day window unread, is shown in the run
+  summary and in `learning status`. It never copies transcript text into the
+  journal or a pull request.
 - Keeps the journal on this machine, outside every repository.
 - Prepares a fix only when a pattern recurs in 2 or more sessions, in any of
   your projects, or once when a single error was serious.
