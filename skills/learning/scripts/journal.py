@@ -361,10 +361,15 @@ def status(root: Path) -> dict:
                 "qualifying": qualifying_projects(pattern),
             }
         )
+    previous = last_run(root) or {}
     return {
         "state_dir": str(root),
         "muted": muted(root),
         "run_in_progress": run_lock_held(root),
-        "last_run": last_run(root),
+        "last_run": previous or None,
+        "backlog": {
+            "remaining": previous.get("remaining"),
+            "expired": previous.get("expired"),
+        },
         "patterns": patterns,
     }

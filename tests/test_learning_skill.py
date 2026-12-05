@@ -50,6 +50,13 @@ class LearningSkillTests(unittest.TestCase):
         for command in COMMANDS:
             self.assertIn(f"`{command}`", skill, command)
 
+    def test_harvest_repeats_batches_and_reports_backlog(self) -> None:
+        skill = " ".join(SKILL.read_text(encoding="utf-8").split())
+        self.assertIn("run `discover` again and repeat steps 4 to 6", skill)
+        self.assertIn("Stop after 5 batches", skill)
+        for key in ("batches", "remaining", "expired"):
+            self.assertIn(f"`{key}`", skill.split("**Finish.**")[1].split("**Review.**")[0])
+
     def test_core_rules_are_stated(self) -> None:
         skill = " ".join(SKILL.read_text(encoding="utf-8").split())
         for phrase in (

@@ -139,6 +139,61 @@ class HarvestCliTests(unittest.TestCase):
         self.assertEqual(found["remaining"], 1)
         self.assertTrue(found["sessions"][0]["path"].endswith("s2.jsonl"))
 
+    def test_projects_take_turns(self) -> None:
+        for index in range(3):
+            self.claude(f"busy{index}", self.repo, age=9000 - index * 60)
+        self.claude("quiet", self.other, age=7200)
+        first = self.run_cli("discover", "--limit", "2")
+        self.assertEqual(
+            [Path(s["path"]).stem for s in first["sessions"]], ["busy0", "quiet"]
+        )
+        self.assertEqual((first["remaining"], first["projects"]), (2, 2))
+        for item in first["sessions"]:
+            self.run_cli("commit-cursor", "--path", item["path"], "--line", str(item["to_line"]))
+        second = self.run_cli("discover", "--limit", "2")
+        self.assertEqual(
+            [Path(s["path"]).stem for s in second["sessions"]], ["busy1", "busy2"]
+        )
+        self.assertEqual(second["remaining"], 0)
+
+    def test_limit_must_be_positive(self) -> None:
+        self.assertIn("error", self.run_cli("discover", "--limit", "0", code=2))
+
+    def finished(self, days_ago: float) -> None:
+        moment = time.gmtime(time.time() - days_ago * 86400)
+        self.state.mkdir(parents=True, exist_ok=True)
+        (self.state / "runs.jsonl").write_text(
+            json.dumps({"finished": time.strftime("%Y-%m-%dT%H:%M:%SZ", moment)}) + "\n"
+        )
+
+    def test_expired_counts_sessions_that_aged_out_unread(self) -> None:
+        self.claude("aged", self.repo, age=15 * 86400)
+        self.claude("long-gone", self.repo, age=20 * 86400)
+        self.claude("trivial", self.repo, age=15 * 86400,
+                    turns=[{"user": "hi"}, {"say": "hello"}])
+        self.claude("read", self.repo, age=15 * 86400 + 60)
+        self.claude("fresh", self.repo)
+        read = self.home / ".claude" / "projects" / "x" / "read.jsonl"
+        self.run_cli("commit-cursor", "--path", str(read), "--line", "8")
+        self.assertEqual(self.run_cli("discover")["expired"], 0)
+        self.finished(days_ago=2)
+        found = self.run_cli("discover")
+        self.assertEqual(found["expired"], 1)
+        self.assertEqual([Path(s["path"]).stem for s in found["sessions"]], ["fresh"])
+        self.assertEqual(found["not_located"], 0)
+        self.assertEqual(self.run_cli("discover", "--since", "2020-01-01")["expired"], 0)
+
+    def test_status_shows_backlog(self) -> None:
+        self.assertEqual(
+            self.run_cli("status")["backlog"], {"remaining": None, "expired": None}
+        )
+        self.run_cli("begin-run")
+        self.run_cli("end-run", "--summary", json.dumps(
+            {"sessions": 150, "batches": 5, "remaining": 12, "expired": 3}))
+        self.assertEqual(
+            self.run_cli("status")["backlog"], {"remaining": 12, "expired": 3}
+        )
+
     def test_project_filter(self) -> None:
         self.claude("kept", self.repo)
         self.assertEqual(len(self.run_cli("discover", "--project", "github.com/acme/app")["sessions"]), 1)

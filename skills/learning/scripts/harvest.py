@@ -62,65 +62,120 @@ def transcript_path(home: Path, value: str) -> Path:
     return path
 
 
+def eligible(client: str, path: Path, start: int, now: float,
+             counts: dict | None = None) -> dict | None:
+    """Return the unread span of a readable, non-trivial session, or None."""
+    session = transcripts.parse(client, path)
+    if not session.events and session.line_count >= UNPARSED_MIN_LINES:
+        if counts is not None:
+            counts[client] += 1
+        return None
+    if transcripts.is_subagent(session) or transcripts.is_own_session(session):
+        return None
+    if transcripts.tool_call_count(session) < MIN_TOOL_CALLS:
+        return None
+    end = transcripts.stable_end(session, now)
+    if not any(start <= event.line < end for event in session.events):
+        return None
+    return {
+        "client": client,
+        "session_id": session.session_id,
+        "path": str(path),
+        "from_line": start,
+        "to_line": end,
+    }
+
+
+def interleave(candidates: list[tuple[float, dict]]) -> list[dict]:
+    """Take projects in turn, the oldest session of each project first.
+
+    Projects are visited in the order of their oldest unread session, so a
+    project with many sessions cannot hold back every other project.
+    """
+    by_project: dict[str, list[tuple[float, dict]]] = {}
+    for mtime, item in sorted(candidates, key=lambda pair: pair[0]):
+        by_project.setdefault(item["project_id"], []).append((mtime, item))
+    queues = list(by_project.values())
+    ordered: list[dict] = []
+    for turn in range(max((len(queue) for queue in queues), default=0)):
+        ordered.extend(queue[turn][1] for queue in queues if turn < len(queue))
+    return ordered
+
+
+def last_finished(root: Path) -> float | None:
+    previous = journal.last_run(root)
+    if not previous or not previous.get("finished"):
+        return None
+    try:
+        return datetime.fromisoformat(
+            journal.normalize_time(previous["finished"]).replace("Z", "+00:00")
+        ).timestamp()
+    except (ValueError, journal.JournalError):
+        return None
+
+
 def discover(home: Path, root: Path, project_filter: str | None,
              since: str | None, limit: int) -> dict:
+    """List unread sessions of every project, taking projects in turn.
+
+    `expired` counts sessions that were never read and left the lookback
+    window since the previous run finished: they will not be read unless a
+    run is started with `--since`.
+    """
+    if limit < 1:
+        raise journal.JournalError("--limit must be at least 1")
     now = time.time()
     floor = None
     if since:
         floor = datetime.strptime(since, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp()
+    horizon = now - LOOKBACK_SECONDS
+    previous = last_finished(root) if floor is None else None
+    expiry_floor = previous - LOOKBACK_SECONDS if previous is not None else None
     cursors = journal.read_cursors(root)
     resolved: dict[str, projects.Project | None] = {}
     candidates: list[tuple[float, dict]] = []
     not_located: list[str] = []
     unparsed = {"claude": 0, "codex": 0}
+    expired = 0
     for client, listed in transcripts.list_transcripts(home):
         path = listed.resolve()
         stat = path.stat()
         entry = cursors.get(str(path))
         if entry and int(entry.get("size", -1)) == stat.st_size:
             continue
+        aged_out = False
         if entry is None:
-            limit_age = floor if floor is not None else now - LOOKBACK_SECONDS
-            if stat.st_mtime < limit_age:
+            if floor is not None and stat.st_mtime < floor:
                 continue
+            if floor is None and stat.st_mtime < horizon:
+                if expiry_floor is None or stat.st_mtime < expiry_floor:
+                    continue
+                aged_out = True
         cwd = transcripts.peek_cwd(client, path)
         if cwd not in resolved:
             resolved[cwd] = resolve_project(root, cwd)
         project = resolved[cwd]
         if project is None:
-            not_located.append(str(path))
+            if not aged_out:
+                not_located.append(str(path))
             continue
         if project_filter and project_filter not in (project.project_id, project.root):
             continue
-        session = transcripts.parse(client, path)
-        if not session.events and session.line_count >= UNPARSED_MIN_LINES:
-            unparsed[client] += 1
-            continue
-        if transcripts.is_subagent(session) or transcripts.is_own_session(session):
-            continue
-        if transcripts.tool_call_count(session) < MIN_TOOL_CALLS:
-            continue
         start = int((entry or {}).get("line", 0))
-        end = transcripts.stable_end(session, now)
-        if not any(start <= event.line < end for event in session.events):
+        item = eligible(client, path, start, now, None if aged_out else unparsed)
+        if item is None:
             continue
-        candidates.append(
-            (
-                stat.st_mtime,
-                {
-                    "client": client,
-                    "session_id": session.session_id,
-                    "path": str(path),
-                    "project_id": project.project_id,
-                    "from_line": start,
-                    "to_line": end,
-                },
-            )
-        )
-    candidates.sort(key=lambda pair: pair[0])
+        if aged_out:
+            expired += 1
+            continue
+        item["project_id"] = project.project_id
+        candidates.append((stat.st_mtime, item))
+    ordered = interleave(candidates)
     return {
-        "sessions": [item for _, item in candidates[:limit]],
-        "remaining": max(0, len(candidates) - limit),
+        "sessions": ordered[:limit],
+        "remaining": max(0, len(ordered) - limit),
+        "projects": len({item["project_id"] for item in ordered}),
+        "expired": expired,
         "not_located": len(not_located),
         "not_located_sample": not_located[:NOT_LOCATED_SAMPLE],
         "unparsed": unparsed,

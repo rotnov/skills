@@ -55,7 +55,8 @@ user confirms the time.
 
 ### `learning status`
 
-Run `status` and `pending` and report: the last run with its summary, patterns
+Run `status` and `pending` and report: the last run with its summary and
+its `backlog` (unread sessions left and sessions that expired unread), patterns
 with their session counts and per-project status, muted projects, and how many
 fixes wait for an answer.
 
@@ -73,10 +74,13 @@ models you used in the run summary.
    merged as resolved and closed ones as declined, as of the merge or close
    time. Carry any `failures` into the run summary.
 3. **Discover.** Run `discover` (add `--project` or `--since` only when the
-   user asked to narrow the run). It returns unread sessions of every
-   project, oldest first, at most 30, plus counts of transcripts it could not
-   place or parse. If `unparsed` is not zero for a client, read
-   [sources](references/sources.md).
+   user asked to narrow the run). It returns one batch of unread sessions,
+   at most 30, taking projects in turn and the oldest session of each
+   project first, plus `remaining` (unread sessions left after this batch),
+   `expired` (never-read sessions that left the 14-day window since the
+   previous run), and counts of transcripts it could not place or parse.
+   Keep `expired`, `not_located`, and `unparsed` from the first batch. If
+   `unparsed` is not zero for a client, read [sources](references/sources.md).
 4. **Extract.** For each session, a subagent runs `digest` with the session's
    `client`, `path`, `from_line`, and `to_line`, and nothing else. Extraction
    subagents return findings as JSON and run no other command. Each finding
@@ -92,18 +96,21 @@ models you used in the run summary.
    had to correct work already reported as done and verified. Skip one-off
    facts, temporary values, and personal preferences.
 5. **Match and record.** Do this yourself, one at a time, after all
-   extraction is done. Run `patterns`; for each finding reuse a pattern whose
-   description states the same behaviour and trigger, even if worded
-   differently, and create a new one only otherwise, following
+   extraction of the batch is done. Run `patterns`; for each finding reuse a
+   pattern whose description states the same behaviour and trigger, even if
+   worded differently, and create a new one only otherwise, following
    [journal](references/journal.md). When unsure whether two findings are the
    same pattern, let the strongest available model decide. Run `record` with
    `--path` and `--client` of the session, the finding's `--line` and
    `--when`, `--kind`, `--key`, `--effect`, `--what` for a new pattern, and
    `--serious` when it applies. The helper derives the project and session
    from the transcript. Run `patterns` again after creating a key.
-6. **Advance.** After all findings of a session are recorded, run
+6. **Advance and repeat.** After all findings of a session are recorded, run
    `commit-cursor` with its `path` and `--line` set to its `to_line`. Never
-   advance a session whose recording failed.
+   advance a session whose recording failed. When the batch is done and
+   `remaining` is not zero, run `discover` again and repeat steps 4 to 6.
+   Stop after 5 batches, or earlier when a batch advanced no session; keep
+   the last `remaining` for the summary.
 7. **Prepare fixes.** Run `qualify`. For every row, read
    [proposing](references/proposing.md) and prepare that one fix:
    `prepare-fix`, edit only inside the returned `worktree`, write the
@@ -112,8 +119,9 @@ models you used in the run summary.
    exists, or its owner is outside the project), run `discard-fix` if a
    worktree was prepared, then `decline` with the reason.
 8. **Finish.** Run `end-run` with a JSON summary using exactly these keys:
-   `sessions`, `findings`, `prepared`, `declined`, `postponed`, `models`,
-   `not_located`, `unparsed`.
+   `sessions`, `batches`, `remaining`, `expired`, `findings`, `prepared`,
+   `declined`, `postponed`, `models`, `not_located`, `unparsed`. Say in the
+   run summary when `remaining` or `expired` is not zero.
 9. **Review.** Continue with `learning review` below.
 
 ### `learning review`
