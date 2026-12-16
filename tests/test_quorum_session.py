@@ -21,7 +21,8 @@ SID = '11111111-1111-4111-8111-111111111111'
 MID = '22222222-2222-4222-8222-222222222222'
 # The suite may run inside a Codex or Claude Code chat; never inherit that caller's session.
 CLIENT_SESSION_VARIABLES = ('CODEX_THREAD_ID', 'GROK_SESSION_ID', 'GROK_LEADER_SOCKET', 'CLAUDE_CODE_SESSION_ID',
-                            'CLAUDE_CODE_MESSAGING_SOCKET', 'CLAUDE_CODE_MESSAGING_TOKEN')
+                            'CLAUDE_CODE_MESSAGING_SOCKET', 'CLAUDE_CODE_MESSAGING_TOKEN',
+                            'CURSOR_AGENT', 'CURSOR_INVOKED_AS', 'CURSOR_CONVERSATION_ID', 'CURSOR_AGENT_SOCKET')
 
 
 def without_client_session():
@@ -83,7 +84,7 @@ class SessionTests(unittest.TestCase):
     @isolated_profiles
     def test_claude_uses_actual_session_identity_instead_of_a_codex_binding(self):
         from quorum_session import current_session
-        with patch.dict(os.environ, {'CLAUDE_CODE_SESSION_ID':SID}, clear=True):
+        with patch.dict(os.environ, {'CLAUDE_CODE_SESSION_ID': SID}):
             try:
                 actual = current_session()
             except ValueError as error:
@@ -348,9 +349,8 @@ class SessionTests(unittest.TestCase):
     @isolated_profiles
     def test_missing_current_session_cannot_be_guessed(self):
         from quorum_session import current_session
-        with patch.dict(os.environ, {}, clear=True):
-            with self.assertRaisesRegex(ValueError, '^unsupported_client$'):
-                current_session()
+        with self.assertRaisesRegex(ValueError, '^unsupported_client$'):
+            current_session()
 
     @isolated_profiles
     def test_client_preflight_names_supported_transports_without_leaking_environment(self):
